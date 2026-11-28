@@ -194,6 +194,8 @@ def sequenza_tagli(f, lama):
         for asse in ("x", "y"):
             a0, a1 = (x0, x1) if asse == "x" else (y0, y1)
             pos = {p[asse] + (p["w"] if asse == "x" else p["h"]) for p in dentro}
+            # anche il taglio che stacca lo scarto davanti a un pezzo (pezzo non all'origine della regione)
+            pos |= {p[asse] - lama for p in dentro if p[asse] - lama > a0 + 0.5}
             for c in sorted(pos):
                 if c + lama > a1 - 0.5:
                     continue  # oltre il taglio non resta materiale
