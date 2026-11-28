@@ -74,7 +74,8 @@ p.salva()
   `offset` sposta la linea di misura nel piano. Ogni `tag` diventa in Hew il tag "Quote - <tag>" (attivabile dal pannello Tag)
   e nella pagina web un pulsante. Usa due tag: "Ingombri" e "Dettagli".
 - **`p.taglio(pannelli={spessore: [formato standard, formati più piccoli...]}, lama, rifilo, note)`**: il secondo formato
-  (es. mezzo pannello) si usa per l'ultimo pannello se ci sta.
+  (es. mezzo pannello) si usa per l'ultimo pannello se ci sta. Le misure di taglio sono arrotondate per eccesso al
+  millimetro (`per_eccesso=False` per disattivarlo): per un pezzo smussato passa `taglio=` col lato lungo.
 - `p.scena(nome, occhio, bersaglio)` aggiunge scene a Hew (punti in mm).
 
 ## Strumenti MCP `hew` e `hew-live`

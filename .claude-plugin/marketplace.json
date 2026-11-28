@@ -9,7 +9,7 @@
       "name": "hew-woodworking",
       "source": "./plugins/hew-woodworking",
       "description": "Progettare mobili in legno con Hew: modello 3D come codice, quote, pagina 3D navigabile anche da telefono, distinta di taglio ottimizzata e PDF per il rivenditore.",
-      "version": "0.3.0",
+      "version": "0.4.0",
       "license": "MIT",
       "keywords": [
         "hew",

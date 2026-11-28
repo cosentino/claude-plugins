@@ -259,14 +259,16 @@ class Progetto:
         """Scena Hew con camera (punti in mm)."""
         self.scene.append({"nome": nome, "occhio": list(occhio), "bersaglio": list(bersaglio)})
 
-    def taglio(self, pannelli, lama=3.0, rifilo=0.0, note=()):
+    def taglio(self, pannelli, lama=3.0, rifilo=0.0, note=(), per_eccesso=True):
         """Formati dei pannelli per spessore, es. {12: [(2500, 1250)], 8: [(2500, 1250), (1250, 1250)]}.
 
         Il primo formato è quello standard; gli altri (più piccoli) si usano per l'ultimo pannello
         se bastano. `rifilo`: margine da togliere su ogni bordo del pannello.
         `note`: righe aggiunte alle indicazioni per il rivenditore nella distinta stampabile.
+        `per_eccesso=True` (default): le misure di taglio diventano millimetri interi arrotondati per eccesso,
+        così un pezzo sagomato o smussato (es. un ripiano con il bordo a 5°) ha sempre materiale sufficiente.
         """
-        self.taglio_cfg = {"lama": lama, "rifilo": rifilo, "note": list(note),
+        self.taglio_cfg = {"lama": lama, "rifilo": rifilo, "note": list(note), "per_eccesso": per_eccesso,
                            "pannelli": {chiave_spessore(k): [list(f) for f in v] for k, v in pannelli.items()}}
 
     # --- uscita --------------------------------------------------------------------
@@ -278,6 +280,12 @@ class Progetto:
     def salva(self, cartella="build"):
         if self._gruppo is not None:
             raise RuntimeError("salva() dentro un gruppo")
+        if self.taglio_cfg.get("per_eccesso", True):
+            for p in self.pezzi:
+                if "codice" in p:
+                    for k in ("lunghezza", "larghezza"):
+                        p[k + "_esatta"] = p[k]
+                        p[k] = float(math.ceil(round(p[k], 3)))
         os.makedirs(cartella, exist_ok=True)
         frames = list(self._frames)
         for s in self.scene:
