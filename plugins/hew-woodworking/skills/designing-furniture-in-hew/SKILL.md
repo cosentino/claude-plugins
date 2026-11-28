@@ -36,7 +36,8 @@ nell'app o con gli strumenti MCP vengono cancellate alla prossima rigenerazione.
    così il link resta uguale. Per una sezione in più (preventivo, ipotesi) crea `sezioni.html` nel progetto:
    viene inserita in fondo alla pagina (usa le classi `quote-cost`, `tbl`, `notes`, `mm` del template).
 5. Se l'utente usa Hew sul PC: `apri` la prima volta, `ricarica` dopo ogni rigenerazione.
-6. Il PDF per il rivenditore è `distinta-taglio.pdf`: mandalo con SendUserFile.
+6. Il PDF per il rivenditore è `distinta-taglio.pdf`: mandalo con SendUserFile. Per ogni pannello ha la sequenza
+   numerata dei tagli (striscia, poi pezzi), utile a chi taglia in negozio (es. servizio taglio Leroy Merlin, pannelli 2500×1220).
 
 ## Modifica di un progetto esistente
 

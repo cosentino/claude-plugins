@@ -153,6 +153,77 @@ def verifica(fogli, lama, rifilo):
             assert sep_x or sep_y, (a["cod"], b["cod"])
 
 
+# --- sequenza di tagli (per chi taglia in negozio) --------------------------------
+def sequenza_tagli(f, lama):
+    """Ricostruisce dalla disposizione una sequenza di tagli passanti, nell'ordine in cui farli.
+
+    Ogni taglio divide un pezzo di lavoro in due: la parte misurata dal bordo (a `misura` mm,
+    quella su cui si regola la guida) e il resto. Restituisce una lista di dict:
+    n, da (L, l del pezzo di lavoro), misura, parallelo (lato a cui è parallelo il taglio),
+    ottieni (codice del pezzo o "striscia L × l"), resto, linea (x1, y1, x2, y2 sul foglio).
+    """
+    W, H = f["formato"]
+    pezzi = [dict(p) for p in f["pezzi"]]
+    tagli = []
+
+    def dim(w, h):
+        return f"{num(max(w, h))} × {num(min(w, h))}"
+
+    def descr(reg, dentro):
+        x0, y0, x1, y1 = reg
+        for p in dentro:
+            if (abs(p["x"] - x0) < 0.5 and abs(p["y"] - y0) < 0.5 and x1 - (p["x"] + p["w"]) < lama + 0.5
+                    and y1 - (p["y"] + p["h"]) < lama + 0.5 and len(dentro) == 1):
+                return p["cod"]
+        if not dentro:
+            return f"avanzo {dim(x1 - x0, y1 - y0)}" if min(x1 - x0, y1 - y0) >= 150 else "sfrido"
+        return "striscia " + dim(x1 - x0, y1 - y0)
+
+    def ricorri(reg):
+        x0, y0, x1, y1 = reg
+        dentro = [p for p in pezzi if p["x"] >= x0 - EPS and p["y"] >= y0 - EPS
+                  and p["x"] + p["w"] <= x1 + EPS and p["y"] + p["h"] <= y1 + EPS]
+        if not dentro:
+            return
+        if len(dentro) == 1:
+            p = dentro[0]
+            if (abs(p["x"] - x0) < 0.5 and abs(p["y"] - y0) < 0.5 and x1 - (p["x"] + p["w"]) < lama + 0.5
+                    and y1 - (p["y"] + p["h"]) < lama + 0.5):
+                return  # il pezzo occupa tutto: nessun taglio
+        candidati = []
+        for asse in ("x", "y"):
+            a0, a1 = (x0, x1) if asse == "x" else (y0, y1)
+            pos = {p[asse] + (p["w"] if asse == "x" else p["h"]) for p in dentro}
+            for c in sorted(pos):
+                if c + lama > a1 - 0.5:
+                    continue  # oltre il taglio non resta materiale
+                ok = all(p[asse] + (p["w"] if asse == "x" else p["h"]) <= c + EPS or p[asse] >= c + lama - EPS for p in dentro)
+                if ok:
+                    candidati.append((c - a0, 0 if (a1 - a0) == max(x1 - x0, y1 - y0) else 1, asse, c))
+                    break
+        if not candidati:
+            raise ValueError(f"disposizione non ghigliottinabile in {reg}")
+        _, _, asse, c = min(candidati)
+        if asse == "x":
+            prima, dopo = (x0, y0, c, y1), (c + lama, y0, x1, y1)
+            linea = (c + lama / 2, y0, c + lama / 2, y1)
+            parallelo = y1 - y0
+        else:
+            prima, dopo = (x0, y0, x1, c), (x0, c + lama, x1, y1)
+            linea = (x0, c + lama / 2, x1, c + lama / 2)
+            parallelo = x1 - x0
+        dentro_prima = [p for p in dentro if (p["x"] + p["w"] if asse == "x" else p["y"] + p["h"]) <= c + EPS]
+        dentro_dopo = [p for p in dentro if p not in dentro_prima]
+        tagli.append({"n": len(tagli) + 1, "da": dim(x1 - x0, y1 - y0), "misura": c - (x0 if asse == "x" else y0),
+                      "parallelo": parallelo, "ottieni": descr(prima, dentro_prima), "resto": descr(dopo, dentro_dopo),
+                      "linea": linea})
+        ricorri(prima)
+        ricorri(dopo)
+
+    ricorri((0.0, 0.0, float(W), float(H)))
+    return tagli
+
+
 # --- formattazione -----------------------------------------------------------
 def num(v):
     return ("%.1f" % v).rstrip("0").rstrip(".").replace(".", ",")
@@ -183,7 +254,7 @@ def _sagoma_svg(p, pez, cls):
     return f'<polygon class="{cls}" points="' + " ".join(f"{a:.1f},{b:.1f}" for a, b in pts) + '"/>'
 
 
-def svg_foglio(f, pezzi_by_cod, stampa=False):
+def svg_foglio(f, pezzi_by_cod, stampa=False, tagli=None):
     W, H = f["formato"]
     m = 60 if stampa else 20
     out = [f'<svg viewBox="{-m} {-m} {W + 2 * m:.0f} {H + 2 * m:.0f}" class="cut" xmlns="http://www.w3.org/2000/svg"'
@@ -217,6 +288,12 @@ def svg_foglio(f, pezzi_by_cod, stampa=False):
         else:
             out.append(f'<text class="lab" x="{cx:.1f}" y="{cy - 30:.1f}"><tspan class="cod">{cod}</tspan></text>')
             out.append(f'<text class="lab" x="{cx:.1f}" y="{cy + 40:.1f}">{mis}</text>')
+    for t in tagli or []:
+        x1, y1, x2, y2 = t["linea"]
+        out.append(f'<line class="cutline" x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}"/>')
+        mx, my = (x1 + x2) / 2, (y1 + y2) / 2
+        out.append(f'<circle class="cutnum" cx="{mx:.1f}" cy="{my:.1f}" r="34"/>'
+                   f'<text class="cutnum-t" x="{mx:.1f}" y="{my:.1f}">{t["n"]}</text>')
     out.append("</svg>")
     return "\n".join(out)
 
@@ -251,8 +328,10 @@ th { background: #eee; font-size: 8.5pt; }
 td.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 td.c { font-weight: 700; white-space: nowrap; }
 td.chk { width: 8mm; }
-.foglio { break-inside: avoid; margin-bottom: 6mm; }
+.foglio { margin-bottom: 6mm; }
 .foglio + .foglio { break-before: page; }
+.foglio h2, .foglio table, .schema { break-inside: avoid; }
+.foglio h2 { break-after: avoid; }
 .schema svg { height: auto; display: block; }
 svg .sheet { fill: #fff; stroke: #111; stroke-width: 5; stroke-dasharray: 22 14; }
 svg .pc { fill: #f1e6d2; stroke: #111; stroke-width: 4; }
@@ -261,10 +340,26 @@ svg .lab.sm { font-size: 44px; }
 svg .cod { font-weight: 700; }
 svg .edge { font-family: Arial, sans-serif; font-size: 48px; text-anchor: middle; fill: #444; }
 footer { margin-top: 3mm; font-size: 8.5pt; color: #444; }
+svg .cutline { stroke: #c0392b; stroke-width: 6; stroke-dasharray: 26 10; }
+svg .cutnum { fill: #fff; stroke: #c0392b; stroke-width: 5; }
+svg .cutnum-t { font-family: Arial, sans-serif; font-size: 40px; font-weight: 700; fill: #c0392b; text-anchor: middle; dominant-baseline: central; }
+table.seq td, table.seq th { padding: 0.8mm 1.6mm; font-size: 8.5pt; }
+.seq-tit { font-size: 10.5pt; margin: 2mm 0 1mm; }
 """
 
 
-def pagina_stampa(prog, fogli, pezzi_by_cod, lama, rifilo, data):
+def tabella_sequenza(tagli):
+    righe = "".join(
+        f"<tr><td class='c'>{t['n']}</td><td class='n'>{t['da']}</td><td class='n'><b>{num(t['misura'])}</b></td>"
+        f"<td class='n'>{num(t['parallelo'])}</td><td>{html.escape(t['ottieni'])}</td><td>{html.escape(t['resto'])}</td>"
+        f"<td class='chk'></td></tr>" for t in tagli)
+    return (f"<p class='seq-tit'><b>Sequenza di taglio</b> — {len(tagli)} tagli. La misura è la distanza dal bordo del pezzo di lavoro; "
+            "dove dopo un pezzo resta meno di una lama di materiale non si taglia, e il pezzo risulta di poco più lungo (meno di una lama).</p>"
+            "<table class='seq'><thead><tr><th>N.</th><th>Dal pezzo</th><th>Taglia a</th><th>Taglio parallelo al lato</th>"
+            f"<th>Ottieni</th><th>Resto</th><th>✓</th></tr></thead><tbody>{righe}</tbody></table>")
+
+
+def pagina_stampa(prog, fogli, pezzi_by_cod, lama, rifilo, data, sequenza=True):
     W_max = max(f["formato"][0] for f in fogli)
     blocchi = []
     for f in fogli:
@@ -280,12 +375,14 @@ def pagina_stampa(prog, fogli, pezzi_by_cod, lama, rifilo, data):
             tr.append(f"<tr><td class='c'>{html.escape(r['cod_txt'])}</td><td>{html.escape(r['voce'])}</td><td class='n'>{r['pz']}</td>"
                       f"<td class='n'>{num(r['L'])}</td><td class='n'>{num(r['l'])}</td><td>{nota}</td><td class='chk'></td></tr>")
         larghezza = 100 * W / W_max
+        tagli = sequenza_tagli(f, lama) if sequenza else None
         blocchi.append(f"""
 <section class="foglio">
   <h2>{f['nome']} — {f['materiale']}, {num(W)} × {num(H)}</h2>
   <table><thead><tr><th>Cod.</th><th>Pezzo</th><th>Pz</th><th>Lungh.</th><th>Largh.</th><th>Note</th><th>✓</th></tr></thead>
   <tbody>{''.join(tr)}</tbody></table>
-  <div class="schema"><div style="width:{larghezza:.1f}%">{svg_foglio(f, pezzi_by_cod, stampa=True)}</div></div>
+  <div class="schema"><div style="width:{larghezza:.1f}%">{svg_foglio(f, pezzi_by_cod, stampa=True, tagli=tagli)}</div></div>
+  {tabella_sequenza(tagli) if tagli else ""}
 </section>""")
     materiali = {}
     for f in fogli:
